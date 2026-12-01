@@ -2,7 +2,7 @@
 <html lang="de-CH">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Music Box · Tür 24 · 24times26</title>
 <style>
   :root { --bg:#1a120b; --fg:#f5e9d6; --acc:#d4a24e; --mut:#a89880; }
@@ -25,22 +25,45 @@
   input[type=range] { width:110px; }
   #status { font-size:14px; color:var(--mut); min-height:20px; margin-top:8px; }
 </style>
+<style>
+:root { --fg:#fff1da; --mut:#dcc9ac; --acc:#f4cb82; }
+.wrap { max-width:57rem; padding:max(16px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+h1 { font-size:clamp(1.5rem,6vw,2.7rem); }
+#status { margin:0; }
+#grid { grid-auto-rows:minmax(44px,auto); overscroll-behavior-x:contain; max-width:100%; padding:4px; }
+.cell { aspect-ratio:auto; min-height:44px; }
+.cell.pin { box-shadow:none; background:radial-gradient(circle at 50% 50%,#ffe4a6 0,#e5a951 18%,#59401f 20%); }
+.cell.play { outline:2px solid #9eeaff; }
+.rowLabel { position:sticky; left:0; z-index:2; background:#2d2217; color:var(--fg); padding:4px; justify-content:center; }
+.stepLabel { align-self:center; text-align:center; color:var(--mut); font-size:.8rem; font-variant-numeric:tabular-nums; }
+#tempo { min-height:44px; accent-color:var(--acc); }
+#controls button { font-size:.85rem; padding:.55rem .7rem; }
+#controls label { margin-left:0; min-height:44px; }
+#shareLink { width:100%; margin:0 0 10px; min-height:44px; }
+</style>
+<style>
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+button:where(:not([disabled])) { min-height: 44px; min-width: 44px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>🎶 Music Box</h1>
-    <span id="status">Bereit</span>
+    <p id="status" role="status">Setze Stifte auf die Walze.</p>
   </header>
   <div id="controls">
     <button id="playBtn">▶ Abspielen</button>
+    <button id="undoBtn" class="ghost" disabled>Rückgängig</button>
     <button id="clearBtn" class="ghost">Leeren</button>
     <button id="presetBtn" class="ghost">⭐ Stille Nacht</button>
     <button id="shareBtn" class="ghost">🔗 Link teilen</button>
     <label>Tempo <input type="range" id="tempo" min="60" max="180" value="110"> <span id="tempoVal">110</span></label>
   </div>
-  <div id="grid"></div>
-  <p style="font-size:13px;color:var(--mut);line-height:1.5;">Tippe auf die Walze, um Punkte (Stifte) zu setzen oder zu löschen. Beim Abspielen dreht die Walze und die Spieluhr spielt deine Melodie. Teilen geht per Link (Melodie steckt in der URL).</p>
+  <input id="shareLink" readonly aria-label="Link zur Melodie" hidden>
+  <div id="grid" aria-label="Walze mit 16 Schritten und 12 Tönen"></div>
+  <p style="font-size:13px;color:var(--mut);line-height:1.5;">Tippe auf ein Feld, um einen Stift zu setzen oder zu entfernen. Wische seitlich für die übrigen Schritte.</p>
 </div>
 <script>
 (() => {
@@ -51,10 +74,26 @@
   const BASE = 523.25; // C5
   const freq = i => BASE * Math.pow(2, i / 12);
   const grid = $('#grid'), status = $('#status'), playBtn = $('#playBtn'), tempo = $('#tempo'), tempoVal = $('#tempoVal');
-  let pins = new Set(), playing = false, playStep = 0, schedTimer = 0, nextT = 0, ac = null, raf = 0;
+  let pins = new Set(), undo = [], playing = false, starting = false, playStep = 0, schedTimer = 0, nextT = 0, ac = null, raf = 0, master = null;
+  let queued = [], shown = -1;
+  const undoBtn = $('#undoBtn'), shareLink = $('#shareLink');
+  const byColumn = Array.from({ length:STEPS }, () => []);
+  function remember() {
+    undo.push(new Set(pins));
+    if (undo.length > 24) undo.shift();
+    undoBtn.disabled = false;
+  }
 
   // Grid aufbauen: 12 Zeilen (Töne, hoch oben = hoher Ton) × 16 Spalten
-  grid.style.gridTemplateColumns = '34px repeat(' + STEPS + ', 1fr)';
+  grid.style.gridTemplateColumns = '38px repeat(' + STEPS + ', minmax(44px, 1fr))';
+  const space = document.createElement('div');
+  space.className = 'rowLabel';
+  grid.appendChild(space);
+  for (let step = 1; step <= STEPS; step++) {
+    const label = document.createElement('div');
+    label.className = 'stepLabel'; label.textContent = step;
+    grid.appendChild(label);
+  }
   for (let t = TONES - 1; t >= 0; t--) {
     const lab = document.createElement('div');
     lab.className = 'rowLabel'; lab.textContent = NOTE_NAMES[t] + '5';
@@ -62,34 +101,48 @@
     for (let s = 0; s < STEPS; s++) {
       const c = document.createElement('button');
       c.className = 'cell'; c.dataset.k = s + ':' + t;
+      c.setAttribute('aria-label', NOTE_NAMES[t] + '5, Schritt ' + (s + 1));
+      c.setAttribute('aria-pressed','false');
+      byColumn[s].push(c);
       c.addEventListener('click', () => {
         const k = s + ':' + t;
+        remember();
         if (pins.has(k)) pins.delete(k); else pins.add(k);
-        c.classList.toggle('pin', pins.has(k));
+        renderPin(c); saveHash();
+        status.textContent = pins.size ? pins.size + ' Stifte gesetzt.' : 'Setze Stifte auf die Walze.';
+        shareLink.hidden = true;
       });
       grid.appendChild(c);
     }
   }
-  const cells = {};
-  grid.querySelectorAll('.cell').forEach(c => cells[c.dataset.k] = c);
-
-  function audio() { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; }
+  async function activateAudio() {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      ac.addEventListener('statechange', () => {
+        if (playing && ac.state !== 'running') stop('Wiedergabe wurde durch eine Tonunterbrechung beendet.');
+      });
+    }
+    if (ac.state !== 'running') await ac.resume();
+    if (ac.state !== 'running') throw new Error('Audio unavailable');
+  }
   function musicBox(f, t) {
-    const a = audio();
+    const a = ac;
     [1, 2.76, 5.4].forEach((m, i) => {
       const o = a.createOscillator(), g = a.createGain();
       o.type = 'sine'; o.frequency.value = f * m;
       const vol = [0.22, 0.07, 0.03][i];
       g.gain.setValueAtTime(vol, t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4 - i * 0.3);
-      o.connect(g).connect(a.destination); o.start(t); o.stop(t + 1.5);
+      o.connect(g).connect(master); o.start(t); o.stop(t + 1.5);
     });
   }
 
   function stepDur() { return 30 / +tempo.value; } // 8tel-Noten
   function schedule() {
-    const a = audio();
+    const a = ac;
+    if (nextT < a.currentTime - .15) { nextT = a.currentTime + .03; queued = []; }
     while (nextT < a.currentTime + 0.12) {
+      queued.push({ step:playStep,time:nextT });
       for (let t = 0; t < TONES; t++) {
         if (pins.has(playStep + ':' + t)) musicBox(freq(t), nextT);
       }
@@ -98,51 +151,89 @@
     }
   }
   function highlight() {
-    grid.querySelectorAll('.cell.play').forEach(c => c.classList.remove('play'));
-    for (let t = 0; t < TONES; t++) { const c = cells[playStep + ':' + t]; if (c) c.classList.add('play'); }
+    while (queued[0]?.time <= ac.currentTime) {
+      if (shown >= 0) byColumn[shown].forEach(cell => cell.classList.remove('play'));
+      shown = queued.shift().step;
+      byColumn[shown].forEach(cell => cell.classList.add('play'));
+    }
     if (playing) raf = requestAnimationFrame(highlight);
   }
-  playBtn.addEventListener('click', () => {
-    if (playing) {
-      playing = false; clearInterval(schedTimer); cancelAnimationFrame(raf);
-      playBtn.textContent = '▶ Abspielen'; status.textContent = 'Bereit';
-      grid.querySelectorAll('.cell.play').forEach(c => c.classList.remove('play'));
-      return;
-    }
-    audio();
-    if (!pins.size) { status.textContent = 'Setze zuerst ein paar Punkte auf die Walze.'; return; }
-    playing = true; playStep = 0; nextT = ac.currentTime + 0.1;
-    playBtn.textContent = '⏹ Stopp'; status.textContent = 'Spielt …';
-    schedTimer = setInterval(schedule, 30);
-    cancelAnimationFrame(raf); raf = requestAnimationFrame(highlight);
+  function stop(message = 'Wiedergabe gestoppt.') {
+    playing = false; clearInterval(schedTimer); cancelAnimationFrame(raf);
+    master?.disconnect(); master = null;
+    if (shown >= 0) byColumn[shown].forEach(cell => cell.classList.remove('play'));
+    shown = -1; queued = [];
+    playBtn.textContent = 'Abspielen'; status.textContent = message;
+  }
+  playBtn.addEventListener('click', async () => {
+    if (playing) { stop(); return; }
+    if (starting) return;
+    if (!pins.size) { status.textContent = 'Setze zuerst einen Stift auf die Walze.'; return; }
+    starting = true; playBtn.disabled = true;
+    try { await activateAudio(); }
+    catch { status.textContent = 'Ton konnte nicht starten. Prüfe die Browser-Toneinstellungen.'; return; }
+    finally { starting = false; playBtn.disabled = false; }
+    if (document.hidden || !pins.size) return;
+    master = ac.createGain();
+    master.gain.value = .43;
+    master.connect(ac.destination);
+    playing = true; playStep = 0; nextT = ac.currentTime + .08;
+    playBtn.textContent = 'Stopp'; status.textContent = 'Die Walze spielt.';
+    schedule(); schedTimer = setInterval(schedule,30);
+    raf = requestAnimationFrame(highlight);
   });
-
-  tempo.addEventListener('input', () => tempoVal.textContent = tempo.value);
-  $('#clearBtn').addEventListener('click', () => { pins.clear(); grid.querySelectorAll('.cell.pin').forEach(c => c.classList.remove('pin')); saveHash(); status.textContent = 'Walze geleert.'; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) stop(); });
+  tempo.addEventListener('input', () => { tempoVal.textContent = tempo.value; saveHash(); shareLink.hidden = true; });
+  $('#clearBtn').addEventListener('click', () => {
+    if (!pins.size) return;
+    remember();
+    if (playing) stop();
+    pins.clear(); syncCells(); saveHash(); shareLink.hidden = true; status.textContent = 'Walze geleert.';
+  });
+  undoBtn.onclick = () => {
+    if (!undo.length) return;
+    pins = undo.pop(); undoBtn.disabled = !undo.length;
+    if (playing && !pins.size) stop();
+    syncCells(); saveHash(); shareLink.hidden = true; status.textContent = 'Änderung rückgängig gemacht.';
+  };
 
   // Stille Nacht (gemeinfrei), 16 Schritte, Indizes relativ zu C5
   $('#presetBtn').addEventListener('click', () => {
-    pins.clear();
-    const mel = [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
-    // G5 A5 G5 E5 | C6→hier C5-Oktave: wir bleiben in C5..B5: G A G E C C B A | G A G E D E –
-    const seq = [[7,0],[9,1],[7,2],[4,3],[0,4],[0,5],[11,6],[9,7],[7,8],[9,9],[7,10],[4,11],[2,12],[2,13],[4,14],[null,15]];
+    remember();
+    pins.clear(); shareLink.hidden = true;
+    // Eröffnungsmotiv zweimal, mit Pausen für die längeren Töne.
+    const seq = [[7,0],[9,2],[7,3],[4,4],[7,8],[9,10],[7,11],[4,12]];
     seq.forEach(([t, s]) => { if (t !== null) pins.add(s + ':' + t); });
     syncCells(); saveHash(); status.textContent = '«Stille Nacht» geladen – ▶ Abspielen!';
   });
-  function syncCells() { grid.querySelectorAll('.cell').forEach(c => c.classList.toggle('pin', pins.has(c.dataset.k))); }
+  function renderPin(cell) {
+    const pinned = pins.has(cell.dataset.k);
+    cell.classList.toggle('pin',pinned);
+    cell.setAttribute('aria-pressed',String(pinned));
+  }
+  function syncCells() { byColumn.flat().forEach(renderPin); }
 
   function saveHash() {
     let bits = '';
     for (let s = 0; s < STEPS; s++) for (let t = 0; t < TONES; t++) bits += pins.has(s + ':' + t) ? '1' : '0';
     const bytes = [];
     for (let i = 0; i < bits.length; i += 8) bytes.push(parseInt(bits.substr(i, 8), 2));
-    history.replaceState(null, '', '#m=' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+    const hash = '#m=' + btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+      + (tempo.value === '110' ? '' : '&b=' + tempo.value);
+    try { history.replaceState(null,'',hash); } catch {}
+    return location.href.split('#')[0] + hash;
   }
   function loadHash() {
     const m = location.hash.match(/[#&]m=([^&]+)/);
     if (!m) return;
     try {
+      if (m[1].length > 36) throw new Error('Invalid melody');
       const bytes = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'));
+      if (bytes.length !== STEPS * TONES / 8) throw new Error('Incomplete melody');
+      const savedTempo = Number(new URLSearchParams(location.hash.slice(1)).get('b'));
+      if (Number.isInteger(savedTempo) && savedTempo >= 60 && savedTempo <= 180) {
+        tempo.value = savedTempo; tempoVal.textContent = tempo.value;
+      }
       for (let i = 0; i < bytes.length * 8 && i < STEPS * TONES; i++) {
         if (bytes.charCodeAt(i >> 3) & (128 >> (i & 7))) {
           const s = Math.floor(i / TONES), t = i % TONES;
@@ -150,15 +241,20 @@
         }
       }
       syncCells();
-    } catch (e) {}
+      if (pins.size) status.textContent = 'Melodie aus dem Link geladen.';
+    } catch { status.textContent = 'Diese Melodie konnte nicht aus dem Link geladen werden.'; }
   }
   $('#shareBtn').addEventListener('click', async () => {
-    saveHash();
-    const url = location.href;
+    const url = saveHash();
     try {
       if (navigator.share) await navigator.share({ title: 'Meine Music-Box-Melodie', url });
-      else { await navigator.clipboard.writeText(url); status.textContent = 'Link kopiert ✔'; }
-    } catch (e) {}
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url); status.textContent = 'Link kopiert.'; }
+      else throw new Error('Clipboard unavailable');
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      shareLink.hidden = false; shareLink.value = url; shareLink.select();
+      status.textContent = 'Kopiere den Link aus dem Feld.';
+    }
   });
 
   loadHash();
