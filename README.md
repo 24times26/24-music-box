@@ -50,3 +50,12 @@ Den Inhalt von [`PROMPT.md`](PROMPT.md) in Claude, ChatGPT oder ein anderes Mode
 - Audioengine, Datenmodell, Rendering, Bibliothek und Datei-Formate haben getrennte Abschnitte in der einzelnen HTML-Datei. Keine Server-Abhängigkeit.
 
 Getestet in Chromium mit Mobilprofil: vergrösserter Raster, Bühnenfarben und geteilte Melodie nach Reload, Bibliothek, Abspielen, Kurbel, MIDI-Rundlauf und WAV-Download. Physische iPhone-/Android-Audioabnahme steht aus.
+
+## V3 – Persönliche Spieluhr
+
+- Zwei Ansichten: Spieluhr & Design sowie Arrangement. Playback, Kurbel und Tempo bleiben in beiden sichtbar.
+- Sechs Designvorlagen, fünf Bühnen, vier Gehäuse, fünf Figurentypen (oder leer), bis drei Figuren, individuelle Farben, Drehrichtung/-geschwindigkeit und Gravur.
+- Zwölf Melodievorlagen (gemeinfreie Melodien und eigene kurze Arrangements), beim ersten Öffnen eine spielbereite Melodie.
+- Design wird mit Melodie in der bestehenden Bibliothek und im abwärtskompatiblen URL-Format gespeichert.
+
+Chromium-Mobiltest: Tabs, Abspielen, Vorlagenwechsel, Figur/Gravur nach Reload und lokale Bibliothek OK. Physische Audio- und Touch-Abnahme auf Safari und Android bleibt offen.
