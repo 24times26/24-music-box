@@ -40,3 +40,13 @@ Den Inhalt von [`PROMPT.md`](PROMPT.md) in Claude, ChatGPT oder ein anderes Mode
 - Von Hand korrigiert: nein
 - Bester Prompt: PROMPT.md unverändert
 - Link: https://24times26.github.io/24-music-box/
+
+## V2 – Mechanische Spieluhr
+
+- Walzen mit 16/32/64/128 Schritten, bis drei Oktaven, sichtbare Tonleitern, direktes Anhören, Wischmalen, Rückgängig und mitlaufende Seiten beim Abspielen.
+- Animierte Messingwalze; Kurbelmodus spielt beim Drehen manuell. Drei Bühnen (Mechanik, Tanzsaal, Weihnachten), Figurenanzahl und Farbe sind anpassbar. Bühnen und Figuren bewegen sich im Takt.
+- Lokale Melodiebibliothek, drei Vorlagen, URLs mit versioniertem Format. Alte `#m=`-Links und Tempoangaben bleiben lesbar.
+- MIDI-Export und vereinfachter MIDI-Import (Format 0/1, Raster Achtelnoten, C4–H6, maximal 128 Schritte) sowie WAV-Export mit OfflineAudioContext. Mehrere MIDI-Spuren werden zusammengeführt; Artikulation und Dynamik werden auf Spieluhrstifte reduziert.
+- Audioengine, Datenmodell, Rendering, Bibliothek und Datei-Formate haben getrennte Abschnitte in der einzelnen HTML-Datei. Keine Server-Abhängigkeit.
+
+Getestet in Chromium mit Mobilprofil: vergrösserter Raster, Bühnenfarben und geteilte Melodie nach Reload, Bibliothek, Abspielen, Kurbel, MIDI-Rundlauf und WAV-Download. Physische iPhone-/Android-Audioabnahme steht aus.
