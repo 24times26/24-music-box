@@ -351,7 +351,9 @@
     if(nextAt<audio.currentTime-.18){nextAt=audio.currentTime+.02;queued=[];}
     while(nextAt<audio.currentTime+.12){ringStep(step,nextAt);queued.push({step,time:nextAt});step=(step+1)%melody.length;nextAt+=duration();}
   }
+  let turns=0;
   function follow(s){
+    if(playing&&s===0&&shown===melody.length-1)turns+=melody.length;
     shown=s;
     const nextPage=Math.floor(s/PAGE);
     if(page!==nextPage){page=nextPage;render();}else updatePins();
@@ -362,7 +364,7 @@
     if(playing){drawCylinder();animation=requestAnimationFrame(highlight);}
   }
   function stop(text='Wiedergabe gestoppt.'){
-    playing=false;manual=false;clearInterval(scheduler);cancelAnimationFrame(animation);queued=[];master?.disconnect();limiter?.disconnect();master=null;limiter=null;shown=-1;step=0;lastPreview=-Infinity;
+    turns=0;playing=false;manual=false;clearInterval(scheduler);cancelAnimationFrame(animation);queued=[];master?.disconnect();limiter?.disconnect();master=null;limiter=null;shown=-1;step=0;lastPreview=-Infinity;
     $('playBtn').dataset.running='false';$('playBtn').textContent='Abspielen';$('manualBtn').setAttribute('aria-pressed','false');$('manualControls').hidden=true;
     updatePins();drawCylinder();message(text);
   }
@@ -428,92 +430,190 @@
     ctx.strokeStyle=tint(accent,-.32);ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x,y,r*.86,r*.19,0,0,TAU);ctx.stroke();
     for(let i=0;i<12;i++){const a=i*TAU/12+angle;ellipse(x+Math.cos(a)*r*.75,y+Math.sin(a)*r*.15,1.5,1.5,tint(accent,.6));}
   }
-  function figurine(x,y,size,angle){
-    const type=melody.figure;if(type==='none')return;
-    const front=Math.cos(angle),side=Math.sin(angle),width=.36+.64*Math.abs(front);
-    const c=melody.color,a=melody.accent,skin='#f2d3ba',shade=tint(c,-.3);
-    ctx.save();ctx.translate(x,y);ctx.scale(size,size);
-    ellipse(0,.035,.27,.045,'#0005');
-    ctx.scale(width,1);
-    const light=front>=0?tint(c,.17):shade;
-    const body=ctx.createLinearGradient(-.3,0,.3,0);body.addColorStop(0,shade);body.addColorStop(.45,light);body.addColorStop(1,tint(c,-.2));
-    const stroke=(x1,y1,x2,y2,col,weight=.035)=>{ctx.strokeStyle=col;ctx.lineWidth=weight;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
-    if(type==='snowman'){
-      ellipse(0,-.18,.25,.22,'#eff8fb');ellipse(.02,-.47,.2,.19,'#e1f1f8');ellipse(.02,-.76,.16,.16,'#f9fcff');
-      ctx.fillStyle=c;ctx.fillRect(-.2,-.64,.4,.062);ctx.fillRect(.1,-.6,.07,.23);
-      ctx.fillStyle='#293744';ctx.fillRect(-.14,-.92,.3,.13);ctx.fillRect(-.22,-.81,.44,.055);
-      if(front>0){ellipse(-.04,-.78,.012,.014,'#394754');ellipse(.08,-.78,.012,.014,'#394754');shape([[.02,-.74],[.19,-.71],[.02,-.7]],'#f2a347');}
-      for(const ypos of [-.48,-.36,-.23])ellipse(side*.045,ypos,.018,.018,a);
-      stroke(-.16,-.5,-.34,-.64,'#6e4938');stroke(.19,-.5,.36,-.59,'#6e4938');
-    }else if(type==='reindeer'){
-      ellipse(0,-.27,.24,.18,body);
-      for(const leg of [-.16,.14]){stroke(leg,-.21,leg+side*.06,-.025,shade,.065);stroke(leg+side*.06,-.025,leg+.07,-.025,'#33231c',.04);}
-      stroke(.14,-.34,.12,-.63,shade,.13);ellipse(.11,-.67,.16,.17,body);ellipse(.11+side*.09,-.6,.16,.09,tint(c,.3));
-      if(front>0)ellipse(.11+side*.12,-.6,.05,.045,'#d44c42');
-      for(const sign of [-1,1]){
-        stroke(.1+sign*.08,-.79,.1+sign*.17,-1.01,'#a18052',.025);stroke(.1+sign*.13,-.92,.1+sign*.24,-.95,'#a18052',.023);
-        ellipse(.1+sign*.17,-.76,.055,.08,shade);
-      }
-      stroke(0,-.47,.22,-.46,a,.04);ellipse(.14,-.43,.036,.04,a);
-    }else{
-      const foot1=-.07-side*.055,foot2=.12+side*.055;
-      if(type==='angel'){
-        ellipse(-.2,-.62,.19,.3,'#f7ecd4d8');ellipse(.2,-.62,.19,.3,'#f7ecd4d8');
-      }
-      stroke(-.075,-.34,foot1,-.015,type==='nutcracker'?'#302b25':skin,.056);
-      stroke(.075,-.34,foot2,-.015,type==='nutcracker'?'#302b25':skin,.056);
-      ellipse(foot1+.018,-.01,.065,.028,shade);ellipse(foot2+.018,-.01,.065,.028,shade);
-      if(type==='nutcracker'){
-        shape([[-.18,-.72],[.18,-.72],[.18,-.28],[-.18,-.28]],body);
-        for(const y of [-.62,-.49,-.36]){stroke(-.14,y,.14,y,a,.022);ellipse(0,y,.025,.025,a);}
-        stroke(-.18,-.66,-.22,-.39,c,.07);stroke(.18,-.66,.22,-.39,c,.07);
-        ellipse(0,-.79,.13,.14,skin);ctx.fillStyle='#272532';ctx.fillRect(-.14,-1.00,.28,.17);ctx.fillStyle=a;ctx.fillRect(-.15,-.85,.30,.035);
-        for(const sign of [-1,1]){
-          const x=sign*.19;
-          ellipse(x,-.675,.064,.026,a);
-          for(let i=-1;i<=1;i++)stroke(x+i*.023,-.67,x+i*.023,-.62,a,.009);
-          stroke(sign*.12,-.32,sign*.12,-.67,a,.008);
-          ellipse(sign*.219,-.376,.034,.037,skin);
-          box(sign*.094-.049,-.17,.098,.165,.008,'#1e1718');
-          stroke(sign*.094-.05,-.17,sign*.094+.05,-.17,a,.016);
-          ellipse(sign*.108,-.012,.074,.026,'#241818');
-          ellipse(sign*.125,-.78,.036,.071,'#f5e9ce');
-        }
-        box(-.18,-.365,.36,.056,0,'#191820');
-        box(-.04,-.37,.08,.065,.004,a);
-        box(-.147,-1.055,.294,.205,.01,grad(-.15,0,.15,0,['#0e1421','#384459','#121822']));
-        stroke(-.145,-1.045,.145,-1.045,a,.017);
-        star(0,-.95,.055,a);
-        ellipse(0,-1.085,.035,.04,a);
-        if(front>0){
-          shape([[-.09,-.756],[.09,-.756],[.075,-.65],[0,-.59],[-.075,-.65]],'#fff1d4');
-          box(-.049,-.747,.098,.051,.003,'#762e26');
-          for(let i=-2;i<=2;i++)box(i*.018-.008,-.742,.016,.018,0,'#fff9eb');
-          for(const sign of [-1,1]){
-            ellipse(sign*.049,-.807,.012,.016,'#13141c');
-            stroke(sign*.03,-.829,sign*.074,-.835,'#452d22',.012);
-            ellipse(sign*.086,-.77,.023,.017,'#d57462');
-            ctx.save();ctx.scale(sign,1);
-            path('M0 -.758 Q.026 -.791 .061 -.767 Q.1 -.746 .115 -.772 Q.1 -.707 0 -.75','#422725');
-            ctx.restore();
-          }
-          ellipse(0,-.777,.022,.034,'#de976a');
-        }
-      }else{
-        shape([[0,-.72],[-.13,-.66],[-.10,-.47],[-.30,-.28],[0,-.21],[.30,-.28],[.10,-.47],[.13,-.66]],body);
-        for(let i=-2;i<=2;i++)stroke(i*.042,-.46,i*.105,-.285,tint(c,-.14),.01);
-        stroke(-.10,-.69,-.27,-.78-Math.sin(angle)*.055,skin);stroke(.10,-.69,.27,-.78+Math.sin(angle)*.055,skin);
-        stroke(-.27,-.78-Math.sin(angle)*.055,-.39,-.69,skin,.028);stroke(.27,-.78+Math.sin(angle)*.055,.39,-.69,skin,.028);
-        ellipse(0,-.79,.105,.13,skin);ellipse(0,-.86,.115,.075,'#684432');ellipse(-side*.05,-.94,.06,.055,'#684432');
-        if(front>0){ellipse(-.035,-.8,.012,.012,'#4a3028');ellipse(.035,-.8,.012,.012,'#4a3028');stroke(-.023,-.75,.023,-.75,'#b57067',.01);}
-        if(type==='angel'){ctx.strokeStyle=a;ctx.lineWidth=.02;ctx.beginPath();ctx.ellipse(0,-1.03,.13,.038,0,0,TAU);ctx.stroke();}
-        else{ellipse(0,-.9,.11,.025,a);ellipse(0,-.935,.026,.023,a);}
-        stroke(-.1,-.47,.1,-.47,a,.025);
+  // Turned wooden miniatures. Coordinates in model space: y up, z towards viewer.
+  function carve(type,c,gold){
+    const vertices=[],faces=[],ink='#242033',skin='#ffce9f',white='#fff1d4',hair='#69301e',red='#ba2530';
+    function surface(rows,n,color,point){
+      const rgb=parseInt(color.slice(1),16),start=vertices.length;
+      for(let j=0;j<rows;j++)for(let i=0;i<n;i++){
+        vertices.push(point(j,i*TAU/n));
+        if(!j)continue;
+        const a=start+(j-1)*n+i,b=a-i+(i+1)%n;
+        faces.push([a,b,b+n,rgb],[a,b+n,a+n,rgb]);
       }
     }
-    ctx.restore();
+    function turn(x,z,profile,col,depth=1,flutes=0){
+      surface(profile.length,flutes?48:24,col,(j,a)=>{
+        const [y,r]=profile[j],d=r*(1+flutes*Math.cos(12*a));
+        return [x+d*Math.sin(a),y,z+d*depth*Math.cos(a)];
+      });
+    }
+    function bead(x,y,z,r,col,h=r,d=r){
+      const n=r>7?12:6;
+      surface(n+1,n*2,col,(j,a)=>{
+        const t=Math.PI*(j/n-.5),b=Math.cos(t);
+        return [x+r*Math.sin(a)*b,y+h*Math.sin(t),z+d*Math.cos(a)*b];
+      });
+    }
+    function rod(A,B,r,col,end=r){
+      const [x,y,z]=B.map((v,i)=>v-A[i]),l=Math.hypot(x,y,z),q=Math.hypot(x,z);
+      const u=q?[z/q,0,-x/q]:[1,0,0],v=[y*u[2]/l,(z*u[0]-x*u[2])/l,-y*u[0]/l];
+      surface(4,10,col,(j,a)=>(j<2?A:B).map((val,i)=>val+[0,r,end,0][j]*(u[i]*Math.sin(a)+v[i]*Math.cos(a))));
+    }
+    const sides=[-1,1];
+    if(type==='nutcracker'){
+      for(const s of sides){
+        const x=s*7;
+        turn(x,0,[[1,4],[18,4],[19,5],[34,5]],ink);
+        bead(x,3,3,5,ink,3.2,8);
+        turn(x,0,[[15,4.4],[17,4.4]],gold);
+        turn(s*18,0,[[35,3.8],[62,4.3]],c);
+        bead(s*18,34,0,4,skin,5,4);
+        for(const y of [38,40,59])turn(s*18,0,[[y,4.5],[y+1,4.5]],gold);
+        bead(s*18,62,0,5.5,gold,3,6);
+        bead(s*12,75,-2,3,white,8,8);
+      }
+      turn(0,0,[[27,0],[27,16],[31,16],[44,13],[61,16],[65,13],[66,0]],c,.84);
+      for(const [y,r,h,col] of [[28,16.2,1,gold],[35,15.6,5,ink],[64,14.5,2,gold]])turn(0,0,[[y,r],[y+h,r]],col,.86);
+      bead(0,37,13,4,gold,3,1);
+      for(const y of [45,52,59]){
+        const r=13+3*(y-44)/17;
+        for(const s of sides){
+          const z=x=>.84*Math.sqrt(r*r-x*x)+.28;
+          for(let x=0;x<9;x+=3)rod([s*x,y,z(x)],[s*(x+3),y,z(x+3)],.85,gold);
+          bead(9*s,y,z(9),1.65,gold);
+        }
+      }
+      turn(0,0,[[64,8],[66,12],[83,12],[85,9]],skin);
+      turn(0,0,[[81,15],[84,15],[85,13],[101,15],[102,0]],ink);
+      for(const y of [82,99])turn(0,0,[[y,15.25],[y+2,15.25]],gold);
+      bead(0,92,14,3,gold,5,1.6);bead(0,104,0,3.6,gold);
+      turn(0,11,[[56,.1],[63,6],[69,6]],white,.65,.08);
+      bead(0,68,14,4,red,3,1);
+      for(let i=-2;i<=2;i++)bead(i*1.3,69,15,.6,white,1,.5);
+      for(const s of sides){
+        bead(s*5,78,11,1.5,ink,2,1);
+        rod([s*2,80,12],[s*8,81,9],.9,ink);
+        bead(s*8,74,9,2,'#da725c',2,1);
+        bead(s*4,72,13,4.6,hair,2,2);
+        rod([s*7,72,13],[s*10,75,11],1.7,hair,.2);
+      }
+      bead(0,75,14,1.8,skin,3,3);
+    }else if(type==='snowman'){
+      bead(0,22,0,23,'#efeff3',22);bead(0,49,0,18,'#effaff',17);
+      bead(0,73,0,15,'#fffcf3');
+      turn(0,0,[[59,15],[62,17],[65,15]],c);
+      rod([8,62,12],[12,40,15],3.6,c);
+      turn(0,0,[[83,0],[83,20],[86,20],[86,13],[100,14],[100,0]],ink);
+      turn(0,0,[[86,13.6],[90,13.6]],gold);
+      for(const s of sides){
+        bead(5*s,76,14,1.6,ink);rod([15*s,49,0],[31*s,61,2],1.8,hair,.9);
+        rod([25*s,56,1],[25*s,62,1],1,hair,.7);
+      }
+      for(let i=-2;i<=2;i++)bead(i*3,67+i*i*.56,14-i*i*.28,.9,ink);
+      for(const y of [42,50,56])bead(0,y,y===50?18:17,1.8,ink);
+      rod([0,72,13],[0,71,27],3.1,'#fc801f',.2);
+    }else if(type==='reindeer'){
+      bead(0,37,0,16,c,16,26);bead(0,44,-24,6,white,5,7);
+      for(const s of sides){
+        for(const t of sides){
+          const x=s*8,z=t*14;
+          rod([x,33,z],[x,5,z+t*4],4,c,2.7);
+          bead(x,3,z+t*4,3.6,hair,3.4,5);
+        }
+        rod([s*7,82,19],[s*20,102,17],2.4,hair,1.1);
+        rod([s*13,91,18],[s*11,102,16],1.8,hair,.6);
+        rod([s*16,96,18],[s*25,99,17],1.6,hair,.6);
+        bead(s*14,79,20,7,c,4,4);
+      }
+      rod([0,40,14],[0,71,21],12,c,8);
+      rod([0,54,17],[0,59,18],11,red);
+      bead(0,54,28,4,gold);bead(0,73,22,14,c,14,15);
+      bead(0,69,34,10,'#f4ca91',7,8);
+      for(const s of sides)bead(7*s,77,34,1.8,ink,2.5,2);
+      bead(0,71,42,4.2,red);
+    }else{
+      const angel=type==='angel';
+      for(const s of sides){
+        const foot=[s*(angel?5:3),3,s*2];
+        rod([s*5,44,0],foot,3.5,skin,1.9);
+        bead(foot[0],2,foot[2]+1,2.8,c,2.5,4);
+        const elbow=[s*21,angel?53:72,3],hand=[s*(angel?8:33),angel?55:63,angel?14:8];
+        rod([s*8,66,0],elbow,3,skin,2.2);rod(elbow,hand,2.3,skin,1.6);
+        bead(...hand,2.3,skin);bead(...elbow,2.2,skin);
+        if(angel)for(let i=0;i<6;i++)rod([s*6,55-i*2,-6],[s*(27-i),84-i*6,-12],5,white,1.5);
+      }
+      const hem=angel?8:32;
+      turn(0,0,[[hem,0],[hem,angel?21:28],[hem+4,angel?20:26],[45,11],[50,9]],c,1,.085);
+      turn(0,0,[[hem,angel?21.5:28.5],[hem+2,angel?21:28]],gold,1,.085);
+      turn(0,0,[[48,10],[53,8],[64,12],[68,9],[70,0]],c,.82);
+      turn(0,0,[[48,10.4],[51,10.2]],gold);
+      bead(0,71,0,4,skin,6);bead(0,81,0,11,skin,12,10);
+      bead(0,86,-3,11.8,hair,9,11);bead(0,95,-6,6.6,hair);
+      turn(0,0,[[89,11.5],[91,11]],gold);
+      for(const s of sides){bead(s*4,81,9.4,1,ink);bead(s*6,78,8.4,1.6,'#f2a185',1,.5)}
+      bead(0,76,9.4,2,red,.7,.6);
+      if(angel)turn(0,0,[[104,13],[106,13]],gold);
+    }
+    return {vertices,faces};
   }
-  // Model coordinates put the hinge at y=286 and the centre spindle at x=0.
+  // Small software depth buffer, so the instrument works without WebGL or downloads.
+  const miniature=document.createElement('canvas'),brush=miniature.getContext('2d');
+  const W3=240,H3=272,pixels=brush.createImageData(W3,H3),depth=new Float32Array(W3*H3);
+  miniature.width=W3;miniature.height=H3;
+  let mesh,modelKey,projected;
+  const frames=new Map();
+  function figurine(x,y,size,angle){
+    const key=[melody.figure,melody.color,melody.accent].join();
+    if(key!==modelKey){
+      mesh=carve(melody.figure,melody.color,melody.accent);
+      projected=new Float32Array(mesh.vertices.length*3);
+      frames.clear();modelKey=key;
+    }
+    const index=((Math.round(angle*240/TAU)%240)+240)%240;
+    let frame=frames.get(index);
+    if(!frame){
+      depth.fill(-Infinity);pixels.data.fill(0);
+      const sin=Math.sin(index*TAU/240),cos=Math.cos(index*TAU/240),v=projected;
+      for(let i=0,j=0;i<mesh.vertices.length;i++,j+=3){
+        const [X,Y,Z]=mesh.vertices[i],u=X*cos+Z*sin,z=Z*cos-X*sin;
+        v[j]=120+2.2*u;v[j+1]=250-2.2*(Y*.99-z*.141);v[j+2]=2.2*(z*.99+Y*.141);
+      }
+      for(let f=0;f<mesh.faces.length;f++){
+        const tri=mesh.faces[f],a=tri[0]*3,b=tri[1]*3,c=tri[2]*3,rgb=tri[3];
+        const x0=v[a],y0=v[a+1],z0=v[a+2];
+        const bx=v[b]-x0,by=v[b+1]-y0,bz=v[b+2]-z0,cx=v[c]-x0,cy=v[c+1]-y0,cz=v[c+2]-z0;
+        const det=bx*cy-by*cx;
+        if(Math.abs(det)<.001)continue;
+        const nx=(by*cz-bz*cy)/det,ny=(bz*cx-bx*cz)/det,n=1/Math.sqrt(nx*nx+ny*ny+1);
+        const sun=Math.max(0,(-.47*nx-.72*ny+.51)*n);
+        const light=.51+.63*sun+.1*n;
+        const gloss=65*Math.pow(Math.max(0,(-.27*nx-.412*ny+.869)*n),26);
+        const R=(rgb>>16)*light+gloss,G=(rgb>>8&255)*light+gloss,B=(rgb&255)*light+gloss*.85;
+        const x1=Math.max(0,Math.ceil(Math.min(x0,v[b],v[c]))),x2=Math.min(W3-1,Math.max(x0,v[b],v[c]));
+        const y1=Math.max(0,Math.ceil(Math.min(y0,v[b+1],v[c+1]))),y2=Math.min(H3-1,Math.max(y0,v[b+1],v[c+1]));
+        for(let py=y1;py<=y2;py++)for(let px=x1;px<=x2;px++){
+          const u=((px-x0)*cy-(py-y0)*cx)/det;
+          if(u<0||u>1)continue;
+          const t=((py-y0)*bx-(px-x0)*by)/det;
+          if(t<0||u+t>1)continue;
+          const z=z0+bz*u+cz*t,k=py*W3+px;
+          if(z<=depth[k])continue;
+          depth[k]=z;const j=k*4;
+          pixels.data[j]=R;pixels.data[j+1]=G;pixels.data[j+2]=B;pixels.data[j+3]=255;
+        }
+      }
+      brush.putImageData(pixels,0,0);
+      frame=document.createElement('canvas');frame.width=W3;frame.height=H3;
+      frame.getContext('2d').drawImage(miniature,0,0);
+      if(frames.size>=18)frames.delete(frames.keys().next().value);
+      frames.set(index,frame);
+    }
+    const unit=size/220;
+    ellipse(x,y+2,size*.19,size*.045,'#27130780');
+    ctx.drawImage(frame,x-120*unit,y-250*unit,W3*unit,H3*unit);
+  }
+
   const brass=['#492108','#cb8b3c','#fff1ac','#986025','#edba61','#754015','#ffe398','#935117','#371b0b'];
   function grad(x,y,X,Y,colors){
     const g=ctx.createLinearGradient(x,y,X,Y);
@@ -697,7 +797,7 @@
     ctx.resetTransform();ctx.clearRect(0,0,W,H);ctx.drawImage(layer,0,0);
     ctx.setTransform(scale,0,0,scale,origin,0);
     const p=phase(),spin={slow:.45,normal:.85,fast:1.45,reverse:-.85}[melody.spin];
-    const a=p*Math.PI/8,angle=a*spin;
+    const a=p*Math.PI/8,angle=(a+turns*Math.PI/8)*spin;
     if(['xmas','winter'].includes(melody.scene))for(let i=0;i<51;i++){
       const x=Math.sin(i*47)*174,y=91+(i*73.6+p*2.4)%165;
       ellipse(x,y,1+i%3*.45,1+i%3*.45,'#fffef1dc')
